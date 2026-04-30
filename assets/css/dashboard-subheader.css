@@ -1,0 +1,213 @@
+/* =====================================================================
+ * Dashboard subheader / summary cards styles
+ * Extracted from dashboard/index_subheader.php as part of the Phase 5
+ * split of oversized files.
+ * ===================================================================== */
+
+.card {
+    border: 1px solid #e3ebf6;
+    border-radius: 0.625rem;
+    transition: all 0.3s ease;
+}
+
+.card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 25px 0 rgba(0, 0, 0, 0.1);
+}
+
+.avatar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1rem;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    vertical-align: baseline;
+}
+
+.avatar-sm {
+    width: 2rem;
+    height: 2rem;
+    font-size: 0.75rem;
+}
+
+.list-group-item {
+    border-left: none !important;
+    border-right: none !important;
+}
+
+.list-group-item:first-child {
+    border-top: none !important;
+}
+
+.list-group-item:last-child {
+    border-bottom: none !important;
+}
+
+.bg-opacity-10 {
+    --bs-bg-opacity: 0.1;
+}
+
+.card-title {
+    color: #3a57e8;
+    font-weight: 600;
+}
+
+.badge {
+    font-weight: 500;
+}
+
+.btn {
+    border-radius: 0.375rem;
+    font-weight: 500;
+}
+
+.progress {
+    border-radius: 0.25rem;
+}
+
+/* =====================================================================
+ * Monitoring widgets — Quick Insights, KPI cards, Focal stats, Activity
+ * Used by dashboard/index_subheader.php.
+ * ===================================================================== */
+
+/* ---------- Quick Insights strip ---------- */
+.dh-insight {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #fff;
+    border-radius: 10px;
+    border-left: 4px solid #0d6efd;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+    height: 100%;
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.dh-insight:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, 0.08);
+}
+.dh-insight i {
+    font-size: 1.15rem;
+    width: 38px;
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    color: #fff;
+    flex-shrink: 0;
+}
+.dh-insight small {
+    display: block;
+    color: #6c757d;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 1px;
+}
+.dh-insight strong {
+    display: block;
+    font-size: 1.1rem;
+    color: #212529;
+    font-weight: 700;
+}
+.dh-insight-blue   { border-left-color: #0d6efd; } .dh-insight-blue i   { background: #0d6efd; }
+.dh-insight-purple { border-left-color: #6610f2; } .dh-insight-purple i { background: #6610f2; }
+.dh-insight-red    { border-left-color: #dc3545; } .dh-insight-red i    { background: #dc3545; }
+.dh-insight-green  { border-left-color: #198754; } .dh-insight-green i  { background: #198754; }
+.dh-insight-orange { border-left-color: #fd7e14; } .dh-insight-orange i { background: #fd7e14; }
+.dh-insight-teal   { border-left-color: #20c997; } .dh-insight-teal i   { background: #20c997; }
+.dh-insight-gray   { border-left-color: #6c757d; } .dh-insight-gray i   { background: #6c757d; }
+
+/* ---------- Main KPI cards ---------- */
+.dh-kpi {
+    border-radius: 12px;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+.dh-kpi:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 22px rgba(0, 0, 0, 0.1);
+}
+.dh-kpi-blue   { background: linear-gradient(135deg, rgba(13,110,253,0.08), rgba(13,110,253,0.02)); }
+.dh-kpi-yellow { background: linear-gradient(135deg, rgba(255,193,7,0.12),  rgba(255,193,7,0.02));  }
+.dh-kpi-green  { background: linear-gradient(135deg, rgba(25,135,84,0.10),  rgba(25,135,84,0.02));  }
+.dh-kpi-red    { background: linear-gradient(135deg, rgba(220,53,69,0.10),  rgba(220,53,69,0.02));  }
+
+.dh-kpi-icon {
+    width: 46px;
+    height: 46px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 1.1rem;
+    flex-shrink: 0;
+}
+
+/* ---------- Focal Performance cards ---------- */
+.dh-focal-card {
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+.dh-focal-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+}
+.dh-focal-stat {
+    border-radius: 8px;
+    padding: 8px 4px;
+    text-align: center;
+    background: #f8f9fa;
+}
+.dh-focal-stat strong {
+    display: block;
+    font-size: 1rem;
+    font-weight: 700;
+    line-height: 1.1;
+}
+.dh-focal-stat small {
+    display: block;
+    font-size: 0.7rem;
+    color: #6c757d;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+.dh-focal-stat-green {
+    background: rgba(25, 135, 84, 0.08);
+}
+.dh-focal-stat-green strong { color: #198754; }
+.dh-focal-stat-orange {
+    background: rgba(253, 126, 20, 0.08);
+}
+.dh-focal-stat-orange strong { color: #fd7e14; }
+
+/* ---------- Recent Activity ---------- */
+.dh-activity-item {
+    transition: background-color 0.15s ease;
+}
+.dh-activity-item:hover {
+    background-color: #f8f9fa;
+}
+.dh-activity-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.95rem;
+    flex-shrink: 0;
+}
+
+/* Print friendly */
+@media print {
+    .dh-insight,
+    .dh-kpi,
+    .dh-focal-card {
+        box-shadow: none !important;
+        border: 1px solid #dee2e6 !important;
+    }
+    .dh-activity { max-height: none !important; overflow: visible !important; }
+}

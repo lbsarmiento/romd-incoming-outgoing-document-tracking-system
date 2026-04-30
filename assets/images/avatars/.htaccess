@@ -1,0 +1,5 @@
+# Prevent uploaded files from being executed as PHP.
+<FilesMatch "\.(php|phtml|phar|phps|pl|py|jsp|asp|sh|cgi)$">
+    Require all denied
+</FilesMatch>
+php_flag engine off

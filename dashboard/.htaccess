@@ -1,0 +1,16 @@
+# Deny sensitive file types
+<FilesMatch "\.(json|sql|zip|txt|md|log|env)$">
+    Require all denied
+</FilesMatch>
+
+# Block dotfiles
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
+
+# Disable directory listings
+Options -Indexes
+
+# Custom error pages (relative to site root)
+ErrorDocument 404 /dashboard/errors/error404.html
+ErrorDocument 500 /dashboard/errors/error500.html

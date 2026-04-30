@@ -1,0 +1,30 @@
+# Secrets / local config
+.env
+.env.*.local
+
+# Dependencies
+/vendor/
+/node_modules/
+
+# Large archives and backups
+iodp.zip
+/backups/
+/dashboard/backups/
+/dashboard/temp_drive_files/
+/dashboard/temp_routeslips/
+
+# Logs
+*.log
+
+# OS / editor junk
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+*.swp
+*~
+
+dashboard/credentials.json
+
+docs.zip
+*.zip

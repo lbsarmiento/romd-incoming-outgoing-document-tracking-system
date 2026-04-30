@@ -1,0 +1,7 @@
+{
+    "require": {
+        "google/apiclient": "^2.0",
+        "mpdf/mpdf": "^8.2",
+        "cboden/ratchet": "^0.4.4"
+    }
+}

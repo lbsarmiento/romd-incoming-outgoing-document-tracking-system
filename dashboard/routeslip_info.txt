@@ -1,0 +1,740 @@
+<?php
+session_start();
+date_default_timezone_set('Asia/Manila');
+include "auth/db.php";
+
+if (!isset($conn)) {
+    die("Database connection not established.");
+}
+
+if (!isset($_SESSION['user_id'])) {
+    header("Location: ../dashboard/auth/sign-in.php");
+    exit;
+}
+
+$fullname = $_SESSION['fullname'];
+$position = $_SESSION['position'];
+$role = $_SESSION['role'];
+
+$isAssigned = false; // Flag to check if user is assigned
+
+// Fetch the routeslip details
+if (isset($_GET['r_no'])) {
+    $r_no = $_GET['r_no'];
+
+    if ($role == 1 || $role == 2) {
+        // Role 1 can always access
+        $query = "SELECT * FROM main WHERE r_no = ?";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param("s", $r_no);
+    } else {
+        // Check if user is assigned
+        $query = "SELECT * FROM main WHERE r_no = ?";
+        $stmt = $conn->prepare($query);
+        $stmt->bind_param("s", $r_no);
+    }
+
+    $stmt->execute();
+    $result = $stmt->get_result();
+
+    if ($result->num_rows === 0) {
+        die("Routeslip not found.");
+    }
+
+    $routeslip = $result->fetch_assoc();
+
+    // Check if user is assigned to this routeslip
+    if ($role == 1 || strpos($routeslip['r_assigned_to'], $fullname) !== false || $role == 2 || strpos($routeslip['r_assigned_to'], $fullname) !== false) {
+        $isAssigned = true;
+    }
+} else {
+    die("No Route Slip Number specified.");
+}
+
+// Fetch user list for dropdown
+$users = [];
+$userQuery = "SELECT fullname FROM users";
+try {
+    $stmt = $conn->prepare($userQuery);
+    $stmt->execute();
+    $result = $stmt->get_result();
+    while ($row = $result->fetch_assoc()) {
+        $users[] = $row;
+    }
+} catch (Exception $e) {
+    die("Error fetching users: " . $e->getMessage());
+}
+
+// Combine date and time fields into a single DateTime object
+$date_received = new DateTime($routeslip['r_document_received_date'] . ' ' . $routeslip['r_document_received_time']); 
+$now = new DateTime(); // Current date and time
+$interval = $date_received->diff($now); // Difference between dates
+$days_elapsed = $interval->days; // Total days elapsed
+$hours_elapsed = $interval->h; // Additional hours elapsed
+
+$progress_threshold = 1; // Days
+$warning_threshold = 2; // Days
+$overdue_threshold = 4; // Days
+if ($routeslip['r_action_taken'] === 'Completed') { 
+    $status_label = "Completed";
+    $badge_class = "bg-success";
+    $days_elapsed = $interval->days; // Calculate completion duration
+    if ($days_elapsed >= 3) {
+      $status_label = "Completed";
+      $badge_class = "bg-danger";
+    }
+} elseif ($days_elapsed == 0) {
+    $status_label = "New";
+    $badge_class = "bg-primary";
+} elseif ($days_elapsed <= 1) {
+    $status_label = "In Progress";
+    $badge_class = "bg-primary";
+} elseif ($days_elapsed < $overdue_threshold) {
+    $status_label = "Warning";
+    $badge_class = "bg-warning";
+} else {
+    $status_label = "Overdue";
+    $badge_class = "bg-danger";
+}
+
+?>
+
+<?php
+function fetchTableData($conn, $tableName, $columnName) {
+    $data = [];
+    try {
+        $query = "SELECT $columnName FROM $tableName";
+        $stmt = $conn->prepare($query);
+        $stmt->execute();
+        $result = $stmt->get_result();
+        while ($row = $result->fetch_assoc()) {
+            $data[] = $row;
+        }
+    } catch (Exception $e) {
+        echo "Error fetching data from $tableName: " . $e->getMessage();
+    }
+    return $data;
+}
+
+// Call the function for each table
+$docTypes = fetchTableData($conn, 'doc_type', 'document_types');
+$urgencyTypes = fetchTableData($conn, 'urgency_type', 'urgency');
+$statusTypes = fetchTableData($conn, 'status_type', 'status');
+$actionTakenTypes = fetchTableData($conn, 'action_taken_type', 'action_taken');
+$papsTags = fetchTableData($conn, 'paps_tag', 'tag');
+
+        // Assuming you have a connection $conn and $r_no (routeslip number) defined
+              $history_query = "
+                  SELECT h.action, h.created_at AS user_name
+                  FROM routeslip_history h
+                  JOIN users u ON h.user_id = u.id
+                  WHERE h.routeslip_no = ?
+                  ORDER BY h.created_at DESC
+              ";
+              $stmt = $conn->prepare($history_query);
+              $stmt->bind_param("s", $r_no);
+              $stmt->execute();
+              $result = $stmt->get_result();
+
+              // Fetch all the history records
+              $history_entries = [];
+              while ($row = $result->fetch_assoc()) {
+                  $history_entries[] = $row;
+              }
+
+?>
+<?php include "head.php"; ?>
+<style type="text/css">
+.file-preview {
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+    border-radius: 4px;
+}
+.file-link {
+    cursor: pointer;
+    color: #007bff;
+    text-decoration: underline;
+}
+.file-link:hover {
+    color: #0056b3;
+}
+</style>
+<body class="">
+    <aside class="sidebar sidebar-default sidebar-white sidebar-base navs-rounded-all">
+        <?php include "index_logo.php"; ?>
+        <?php include "sidebar.php"; ?>
+        <div class="sidebar-footer"></div>
+    </aside>
+    <main class="main-content">
+        <div class="position-relative iq-banner">
+            <?php include "header.php"; ?>
+            <div class="iq-navbar-header" style="height: 215px;">
+                <div class="container-fluid iq-container">
+                    <div class="row">
+                        <div class="col-md-12">
+                            <div class="d-flex justify-content-between align-items-center">
+                                <div>
+                                    <h1>Routeslip Control # <?= htmlspecialchars($r_no) ?> </h1>
+                                    <!-- Display the subject with connected routeslips as badges -->
+                                    <p>
+                                        <?= htmlspecialchars($routeslip['r_subject']) ?>
+                                        <?php
+                                        if ($routeslip['r_group_id']) {
+                                        // Fetch all routeslips in the same group
+                                        $group_id = $routeslip['r_group_id'];
+                                        $query = "SELECT r_no FROM main WHERE r_group_id = ? AND r_no != ?";
+                                        $stmt = $conn->prepare($query);
+                                        $stmt->bind_param("ss", $group_id, $r_no);
+                                        $stmt->execute();
+                                        $result = $stmt->get_result();
+
+                                        if ($result->num_rows > 0) {
+                                            while ($row = $result->fetch_assoc()) {
+                                                $connected_r_no = htmlspecialchars($row['r_no']);
+                                                echo "<span class='badge bg-primary mx-1'>
+                                                        <a href='routeslip_info.php?r_no={$connected_r_no}' 
+                                                           style='color: #fff; text-decoration: none;'>
+                                                           Routeslip #{$connected_r_no}
+                                                        </a>
+                                                      </span>";
+                                            }
+                                        } else {
+                                            echo "<span class='badge bg-primary'>No connected routeslips</span>";
+                                        }
+
+                                        $stmt->close();
+                                    } else {
+                                        echo "<span class='badge bg-primary'>No connected routeslips</span>";
+                                    }
+                                    ?>
+                                    </p>
+                                </div>
+                                <div>
+                                  <?php
+                                  if (isset($_SESSION['alert'])) {
+                                        $alert = $_SESSION['alert'];
+                                        echo "<div class='alert alert-{$alert['type']} alert-dismissible fade show' role='alert'>
+                                                {$alert['message']}
+                                                <button type='button' class='btn-close' data-bs-dismiss='alert' aria-label='Close'></button>
+                                              </div>";
+                                        unset($_SESSION['alert']); // Clear the alert after displaying
+                                    }
+                                    ?>
+                                </div>
+                                <div>
+                                    <?php if ($routeslip['r_action_taken'] === 'Completed'): ?>
+                                        <div class="alert alert-success">
+                                            <strong>Completed!</strong> This routeslip was completed in 
+                                            <span class="fw-bold"><?= htmlspecialchars($routeslip['r_timeleft']) ?> days</span>.
+                                            <br>
+                                            <small>Completed on: <?= date("m/d/Y g:i A", strtotime($routeslip['r_action_completed'])) ?></small>
+                                        </div>
+                                    <?php elseif ($routeslip['r_status'] === 'Duplicate'): ?>
+                                        <div class="alert alert-warning">
+                                            <strong>Duplicate Routeslip!</strong> This routeslip was mark as Duplicate Routeslip
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php
+                // Determine header class based on urgency
+                $urgency = strtolower($routeslip['r_urgency']);
+                $header_class = "../assets/images/dashboard/top-header.png"; // Default class
+
+                switch ($urgency) {
+                    case "urgent":
+                        $header_class = "../assets/images/dashboard/top-header7.png"; // Red for urgent
+                        break;
+                    case "priority":
+                        $header_class = "../assets/images/dashboard/top-header8.png"; // Yellow for priority
+                        break;
+                    case "normal":
+                        $header_class = "../assets/images/dashboard/top-header.png"; // Blue for normal
+                        break;
+                    case "low":
+                        $header_class = "../assets/images/dashboard/top-header6.png"; // Green for low
+                        break;
+                }
+                ?>
+                <div class="iq-header-img">
+                    <img src="<?= htmlspecialchars($header_class); ?>" alt="header" class="theme-color-default-img img-fluid w-100 h-100 animated-scaleX">
+                </div>
+            </div>
+        </div>
+        <div class="conatiner-fluid content-inner mt-n5 py-0">
+          <div class="row">
+            <div class="col-lg-8">
+                <div class="card">
+                    <div class="card-header">
+                      <h5>  
+                          <?php
+                          // Determine urgency badge class
+                          $urgency_badge_class = "bg-secondary"; // Default class for undefined urgency
+                          $urgency_label = "Undefined";
+
+                          switch (strtolower($routeslip['r_urgency'])) {
+                              case "urgent":
+                                  $urgency_badge_class = "bg-danger"; // Red for urgent
+                                  $urgency_label = "URGENT";
+                                  break;
+                              case "priority":
+                                  $urgency_badge_class = "bg-secondary"; // Yellow for priority
+                                  $urgency_label = "PRIORITY";
+                                  break;
+                              case "normal":
+                                  $urgency_badge_class = "bg-primary"; // Blue for normal
+                                  $urgency_label = "NORMAL";
+                                  break;
+                              case "low":
+                                  $urgency_badge_class = "bg-success"; // Green for low
+                                  $urgency_label = "LOW";
+                                  break;
+                              default:
+                                  $urgency_badge_class = "bg-success"; // Green for low
+                                  $urgency_label = "Waiting for Instruction";
+                          }
+                          ?>
+                          Routeslip Information 
+                          <span class="badge <?= $badge_class; ?>">
+                              <?= htmlspecialchars($status_label); ?>
+                          </span>
+                          <span class="badge <?= $badge_class; ?>">
+                              <?= htmlspecialchars($days_elapsed); ?> day(s)
+                              <?= $days_elapsed > 0 ? htmlspecialchars("({$hours_elapsed} hours)") : ''; ?>
+                          </span>
+                          <span class="badge <?= htmlspecialchars($urgency_badge_class); ?>">
+                              <?= htmlspecialchars($urgency_label); ?>
+                          </span>
+                          
+                      </h5>
+                        <div class="bd-example">
+                          <div class="tab-content" id="pills-tabContent">
+                              <div class="tab-pane fade show active" id="pills-home1" role="tabpanel"
+                                  aria-labelledby="pills-home-tab1">
+                                  <div class="card-body">
+                                      <form action="update_routeslip.php" method="POST" enctype="multipart/form-data">
+                                    <!-- Display Routeslip Details -->
+                                        <input type="hidden" name="routeslip_no" value="<?= htmlspecialchars($r_no) ?>">
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <div class="multi-select-container">
+                                                <label for="focalAssigned" class="form-label">Focal Assigned</label>
+                                                <?php if ($role == 1 || $role == 2): ?>
+                                                <select id="focalAssigned" class="form-control">
+                                                    <option value="" disabled selected>Select a focal</option>
+                                                    <?php foreach ($users as $user): ?>
+                                                        <option value="<?= htmlspecialchars($user['fullname']) ?>">
+                                                            <?= htmlspecialchars($user['fullname']) ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                                <?php else: ?>
+                                                <?php endif; ?>
+                                                <div id="assignedFocals" class="tags-container mt-2">
+                                                    <!-- Dynamically added focal tags will appear here -->
+                                                </div>
+                                            </div>
+
+                                            <!-- Hidden input to store assigned focals -->
+                                            <input type="hidden" name="focal_assigned" id="focalAssignedInput" value="">
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label for="received" class="form-label">Received (Date and Time)</label>
+                                                <input 
+                                                    type="datetime-local" 
+                                                    class="form-control" 
+                                                    id="received" 
+                                                    name="received" 
+                                                    value="<?= date('Y-m-d\TH:i', strtotime($routeslip['r_document_received_date'] . ' ' . $routeslip['r_document_received_time'])) ?>"
+                                                    disabled>
+                                            </div>
+                                            <div class="col">
+                                                <label for="documentType" class="form-label">Document Type</label>
+                                                <select class="form-control" id="documentType" name="document_type" disabled>
+                                                    <option value="Advisory" <?= $routeslip['r_document_type'] == 'Advisory' ? 'selected' : '' ?>>Advisory</option>
+                                                    <option value="After Activity Report" <?= $routeslip['r_document_type'] == 'After Activity Report' ? 'selected' : '' ?>>After Activity Report</option>
+                                                    <option value="Complete Staff Work" <?= $routeslip['r_document_type'] == 'Complete Staff Work' ? 'selected' : '' ?>>Complete Staff Work</option>
+                                                    <option value="Email" <?= $routeslip['r_document_type'] == 'Email' ? 'selected' : '' ?>>Email</option>
+                                                </select>
+                                            </div>
+                                            <div class="col">
+                                              <label for="urgency" class="form-label">Urgency</label>
+                                              <select class="form-control" id="urgency" name="urgency_display" <?= $role != 0 ? '' : 'disabled'?>>
+                                                  <option value=""></option>
+                                                  <option value="Urgent" <?= $routeslip['r_urgency'] == 'Urgent' ? 'selected' : '' ?>>Urgent</option>
+                                                  <option value="Priority" <?= $routeslip['r_urgency'] == 'Priority' ? 'selected' : '' ?>>Priority</option>
+                                                  <option value="Normal" <?= $routeslip['r_urgency'] == 'Normal' ? 'selected' : '' ?>>Normal</option>
+                                                  <option value="Low" <?= $routeslip['r_urgency'] == 'Low' ? 'selected' : '' ?>>Low</option>
+                                              </select> 
+                                              <!-- Hidden input to store the actual urgency value -->
+                                              <input type="hidden" name="urgency" id="urgency_hidden" value="<?= htmlspecialchars($routeslip['r_urgency']) ?>">
+                                          </div>
+
+                                          <script>
+                                          document.addEventListener('DOMContentLoaded', function () {
+                                              const urgencySelect = document.getElementById('urgency');
+                                              const urgencyHidden = document.getElementById('urgency_hidden');
+
+                                              // When user changes the select, update the hidden field
+                                              urgencySelect.addEventListener('change', function () {
+                                                  urgencyHidden.value = urgencySelect.value;
+                                              });
+                                          });
+                                          </script>
+                                        </div>
+
+                                        <div class="row mb-3">
+                                          <div class="col">
+                                                <label for="papsTag" class="form-label">PAPs Tag</label>
+                                                <input type="text" class="form-control" id="papsTag" name="paps_tag" value="<?= htmlspecialchars($routeslip['r_paps_tag']) ?>" disabled>
+                                            </div>
+                                            <div class="col">
+                                                <label for="memoNo" class="form-label">Memo No.</label>
+                                                <input type="text" class="form-control" id="memoNo" name="memo_no" value="<?= htmlspecialchars($routeslip['r_memo_no']) ?>" disabled>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="from">From</label>
+                                              <input type="text" class="form-control" id="from" name="from" value="<?= htmlspecialchars($routeslip['r_from']) ?>" disabled>
+                                            </div>
+                                            <div class="col">
+                                                <label class="form-label" for="from">Signatory</label>
+                                             <input type="text" class="form-control" id="signatory" name="signatory" value="<?= htmlspecialchars($routeslip['r_signatory']) ?>" disabled>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="from">Date of Documents</label>
+                                              <input type="date" class="form-control" id="received" name="received" value="<?= date('Y-m-d', strtotime($routeslip['r_date_documents'])) ?>" disabled>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="signatory">Reference</label>
+                                                <textarea style="height: auto;" class="form-control" id="reference" name="reference" height="100"><?= htmlspecialchars($routeslip['r_reference'] ?? '') ?></textarea>
+                                                <div>
+                                                <?php
+                                                        // Check if there are multiple reference links
+                                                        if (!empty($routeslip['r_reference'])) {
+                                                            // Find all links (Google Drive, Google Docs, or any external links)
+                                                            preg_match_all('/https?:\/\/[^\s]+/', $routeslip['r_reference'], $matches);
+
+                                                            if (!empty($matches[0])) {
+                                                                echo '<div class="reference-links">';
+                                                                foreach ($matches[0] as $link) {
+                                                                    echo '<a href="' . htmlspecialchars($link) . '" class="btn btn-secondary btn-sm reference-btn d-flex align-items-center" target="_blank">
+                                                                            <i class="fas fa-link me-1"></i> Open Reference
+                                                                          </a>';
+                                                                }
+                                                                echo '</div>';
+                                                            }
+                                                        }
+                                                ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="drafts" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>>Drafts</label>
+                                                <div class="file-preview-wrapper" style="position: relative;">
+                                                    <textarea class="form-control" id="drafts" name="drafts" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : 'style="height: 300px;"' ?>><?= htmlspecialchars($routeslip['r_drafts'] ?? '') ?></textarea>
+                                                    <?php
+                                                    // Check if there are multiple Google Docs links
+                                                    if (!empty($routeslip['r_drafts'])) {
+                                                        // Find all Google Docs links
+                                                        preg_match_all('/https?:\/\/docs\.google\.com\/document\/d\/([a-zA-Z0-9-_]+)/', $routeslip['r_drafts'], $matches);
+
+                                                        if (!empty($matches[1])) {
+                                                            echo '<div class="google-docs-links">';
+                                                            foreach ($matches[1] as $fileId) {
+                                                                $embedLink = "https://docs.google.com/document/d/$fileId/edit";
+                                                                echo '<a href="' . htmlspecialchars($embedLink) . '" class="btn btn-primary btn-sm google-docs-btn d-flex align-items-center" target="_blank">
+                                                                        <i class="fas fa-file-alt me-1"></i> Click to View
+                                                                      </a>';
+                                                            }
+                                                            echo '</div>';
+                                                        }
+                                                    }
+                                                    ?>
+                                                </div>
+                                            </div>
+                                            <div class="col">
+                                                <label class="form-label" for="scannedCopy" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>>Scanned Copy</label>
+                                                <div class="file-preview-wrapper" style="position: relative;">
+                                                    <textarea class="form-control" id="scannedCopy" name="scanned_copy" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : 'style="height: 300px;"' ?>><?= htmlspecialchars($routeslip['r_scanned_copy'] ?? '') ?></textarea>
+                                                    <?php
+                                                    // Check if there are multiple Google Drive links
+                                                    if (!empty($routeslip['r_scanned_copy'])) {
+                                                        // Find all Google Drive file links
+                                                        preg_match_all('/https?:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9-_]+)/', $routeslip['r_scanned_copy'], $matches);
+
+                                                        if (!empty($matches[1])) {
+                                                            echo '<div class="google-drive-links">';
+                                                            foreach ($matches[1] as $fileId) {
+                                                                $embedLink = "https://drive.google.com/file/d/$fileId/view";
+                                                                echo '<a href="' . htmlspecialchars($embedLink) . '" class="btn btn-success btn-sm google-drive-btn d-flex align-items-center" target="_blank">
+                                                                        <i class="fas fa-file-alt me-1"></i> View File
+                                                                      </a>';
+                                                            }
+                                                            echo '</div>';
+                                                        }
+                                                    }
+                                                    ?>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="status" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>>Status</label>
+                                                <select class="form-control" id="stats" name="status" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?> required>
+                                                        <option value=""></option>
+                                                    <?php foreach ($statusTypes as $statusType): ?>
+                                                        <option value="<?= htmlspecialchars($statusType['status']) ?>"
+                                                            <?= $statusType['status'] == $routeslip['r_status'] ? 'selected' : '' ?>>
+                                                            <?= htmlspecialchars($statusType['status']) ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>
+                                            </div>
+                                            <div class="col">
+                                                <label class="form-label" for="actionsTaken" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>>Action Taken</label>
+                                                <select class="form-control" id="actionsTaken" name="actions_taken" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?> required>
+                                                        <option value=""></option>
+                                                    <?php foreach ($actionTakenTypes as $actionTakenType): ?>
+                                                        <option value="<?= htmlspecialchars($actionTakenType['action_taken']) ?>"
+                                                            <?= $actionTakenType['action_taken'] == $routeslip['r_action_taken'] ? 'selected' : '' ?>>
+                                                            <?= htmlspecialchars($actionTakenType['action_taken']) ?>
+                                                        </option>
+                                                    <?php endforeach; ?>
+                                                </select>   
+                                            </div>
+                                        </div>
+
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label class="form-label" for="instruction">Instruction</label>
+                                                <textarea class="form-control" name="instruction" style="display: none;"><?= htmlspecialchars($routeslip['r_instructions'])?></textarea>
+                                                <textarea class="form-control" id="instruction" name="instruction" <?= $role == 0 ? 'disabled' : ''?>><?= htmlspecialchars($routeslip['r_instructions'])?></textarea>
+                                             
+                                            </div>
+                                        </div>
+
+                                        <!-- Add Remarks Section -->
+                                        <div class="row mb-3">
+                                            <div class="col">
+                                                <label for="remarks" class="form-label" <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>>Remarks</label>
+                                                <textarea class="form-control" id="remarks" name="remarks" rows="4" placeholder="Add any remarks..." <?= $routeslip['r_instructions'] == '' ? 'style="display:none;"' : '' ?>><?= htmlspecialchars($routeslip['remarks'] ?? '') ?></textarea>
+                                            </div>
+                                        </div>
+
+                                        <!-- Update Button - Disabled for Unassigned Users -->
+                                        <div class="d-flex justify-content-end">
+                                            <button type="submit" class="btn btn-primary" id="updateButton" <?= $isAssigned ? '' : 'disabled'; ?>>Update Routeslip</button>
+                                        </div>
+
+                                        <!-- Generate Routeslip Form -->
+                                        <div class="d-flex justify-content-start">
+                                            <a href="generate_routeslip.php?r_no=<?= htmlspecialchars($r_no); ?>" target="_blank" class="btn btn-success <?= $role != 0 ? '' : 'disabled'; ?>" id="generateRouteslip">Generate Routeslip Form</a>
+
+                                        </div>
+
+                                        <script>
+                                        document.addEventListener("DOMContentLoaded", function () {
+                                            const updateButton = document.getElementById("updateButton");
+
+                                            updateButton.addEventListener("click", function (event) {
+                                                if (!updateButton.disabled) {
+                                                    // Change button text and disable
+                                                    updateButton.innerHTML = `
+                                                        <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                                        Loading...
+                                                    `;
+                                                    updateButton.disabled = true;
+
+                                                    // Allow form submission
+                                                    setTimeout(() => {
+                                                        updateButton.closest("form").submit();
+                                                    }, 2000); // Small delay to let UI update before form submission
+                                                }
+                                            });
+                                        });
+                                        </script>
+                                      </form>
+                                  </div>
+                              </div>
+                          </div>
+                      </div>
+                    </div>
+                </div>
+            </div>
+            <?php
+            // Function to wrap URLs in <a> tags
+            function makeLinksClickable($text) {
+                $urlPattern = '/\bhttps?:\/\/[^\s]+/i'; // Regex pattern for URLs
+                return preg_replace_callback($urlPattern, function ($matches) {
+                    $url = htmlspecialchars($matches[0]); // Escape the URL
+                    return "<a href='{$url}' target='_blank' class='text-primary'>View this Link</a>";
+                }, $text);
+            }
+            ?>
+            <!-- Second Card (Activity Overview) -->
+
+            <div class="col-lg-4">
+                <div class="card">
+                    <div class="flex-wrap card-header d-flex justify-content-between">
+                        <div class="header-title">
+                            <h4 class="mb-2 card-title">Routeslip Progress</h4>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <?php foreach ($history_entries as $entry): ?>
+                            <div class="mb d-flex profile-media align-items-top">
+                                <div class="mt-1 profile-dots-pills border-primary"></div>
+                                <div class="ms-3">
+                                    <!-- Use the makeLinksClickable function -->
+                                    <p style="font-size: 11px;">
+                                        <strong><?= makeLinksClickable($entry['action']) ?></strong>
+                                    </p>
+                                    <p style="font-size: 10px; margin-top: -16px;">
+                                        <?= date('M d Y h:i A', strtotime($entry['user_name'])) ?>
+                                    </p>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                        <!-- Add more activity entries as needed -->
+                    </div>
+                </div>
+            </div>
+          </div>
+        </div>
+        <?php include "js_script.php"; ?>
+    </main>
+</body>
+</html>
+<?php
+$role = $_SESSION['role'] ?? null; // Default to null if not set
+
+// Existing assigned focals (comma-separated)
+$assignedFocals = $routeslip['r_assigned_to'] ?? '';
+$focalsArray = !empty($assignedFocals) ? explode(",", $assignedFocals) : []; // Convert to array
+?>
+<script type="text/javascript">
+// User role from PHP
+const role = <?= json_encode($role); ?>;
+
+// Pre-fill assigned focals as tags
+const assignedFocals = <?= json_encode($focalsArray); ?>;
+const tagsContainer = document.getElementById("assignedFocals");
+const focalAssignedInput = document.getElementById("focalAssignedInput");
+
+if (assignedFocals.length > 0) {
+    assignedFocals.forEach(focal => {
+        const tag = document.createElement("span");
+        tag.classList.add("tag", "badge", "bg-primary", "me-1");
+        tag.dataset.value = focal;
+
+        // Add "X" button only for role = 1
+        if (role === 1 || role === 2) {
+            tag.innerHTML = `
+                ${focal}
+                <button type="button" class="btn-close btn-close-white ms-2 remove-tag" aria-label="Remove"></button>
+            `;
+
+            // Add event listener for remove button
+            tag.querySelector(".remove-tag").addEventListener("click", function () {
+                tag.remove();
+                updateAssignedFocals();
+            });
+        } else {
+            // For non-admins, just display the focal's name
+            tag.textContent = focal;
+        }
+
+        tagsContainer.appendChild(tag);
+    });
+}
+
+// Add functionality for dropdown only if role = 1
+if (role === 1 || role === 2) {
+    document.getElementById("focalAssigned").addEventListener("change", function () {
+        const selectedFocal = this.value;
+
+        // Prevent duplicate entries
+        const existingTags = Array.from(document.querySelectorAll(".tag"));
+        if (existingTags.some(tag => tag.dataset.value === selectedFocal)) {
+            alert("This focal is already assigned!");
+            return;
+        }
+
+        // Create a new tag
+        const tag = document.createElement("span");
+        tag.classList.add("tag", "badge", "bg-primary", "me-1");
+        tag.dataset.value = selectedFocal;
+        tag.innerHTML = `
+            ${selectedFocal}
+            <button type="button" class="btn-close btn-close-white ms-2 remove-tag" aria-label="Remove"></button>
+        `;
+
+        // Append the tag and update the hidden input
+        tagsContainer.appendChild(tag);
+        updateAssignedFocals();
+
+        // Add remove functionality
+        tag.querySelector(".remove-tag").addEventListener("click", function () {
+            tag.remove();
+            updateAssignedFocals();
+        });
+    });
+}
+
+// Ensure focalAssignedInput is updated on form submission
+function updateAssignedFocals() {
+    const assignedFocals = Array.from(document.querySelectorAll(".tag"))
+        .map(tag => tag.dataset.value);
+    focalAssignedInput.value = assignedFocals.join(","); // Comma-separated
+}
+
+// Always update the hidden input, even for non-admin roles
+updateAssignedFocals();
+</script>
+
+<script type="text/javascript">
+
+  $(document).ready(function () {
+      $("#search").on("input", function () {
+          let query = $(this).val().trim();
+          if (query.length > 0) {
+              $.ajax({
+                  url: "search_autocomplete.php",
+                  method: "GET",
+                  data: { search: query },
+                  success: function (data) {
+                      $("#autocomplete-list").html(data);
+                      $("#autocomplete-list").show();
+                  }
+              });
+          } else {
+              $("#autocomplete-list").hide();
+          }
+      });
+
+      // Hide suggestions when clicking outside
+      $(document).on("click", function (e) {
+          if (!$(e.target).closest("#search, #autocomplete-list").length) {
+              $("#autocomplete-list").hide();
+          }
+      });
+
+      // Autofill the search box and hide the list when an item is clicked
+      $(document).on("click", ".autocomplete-item", function () {
+          let value = $(this).data("value");
+          $("#search").val(value);
+          $("#autocomplete-list").hide();
+      });
+  });
+</script>
